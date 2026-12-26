@@ -561,7 +561,11 @@ pub fn run(
         caught,
         stale,
         errors,
-        recall: (scored > 0).then(|| caught as f64 / scored as f64),
+        recall: if scored == 0 {
+            None
+        } else {
+            Some(caught as f64 / scored as f64)
+        },
         false_positives,
         canaries: results,
     };

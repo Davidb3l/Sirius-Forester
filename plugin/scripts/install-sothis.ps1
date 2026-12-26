@@ -23,7 +23,7 @@
 
       sirius   - signed prebuilt binary  -> this repo's install-sirius.ps1 (delegated)
       hayven   - prebuilt binary         -> Hayvenhurst's own installer (delegated)
-      amt      - Rust binary (cargo)     -> detected; guided if missing (never auto-built)
+      amt      - Rust binary (cargo)     -> prebuilt release verified against pinned SHA256
       catryna  - bun-based MCP plugin    -> bun checked; the plugin comes from the
                                            marketplace bundle (auto-installed below)
 
@@ -39,10 +39,8 @@
     faithful port: same flags, same ordering, same delegation, same final
     plugin-half verification. Keep the two in sync.
 
-    DELEGATION, not duplication: each binary is fetched and verified by that
-    tool's OWN authoritative installer (sirius verifies a Sigstore signature;
-    hayven verifies a sha256). This script never re-implements a download or a
-    signature check - it orchestrates. The one supply-chain note: when the
+    Sirius and Hayvenhurst use their own installers. Ametrite is installed
+    from a release archive matching the SHA256 in this plugin. When the
     Hayvenhurst plugin isn't already on disk, this fetches its installer over
     HTTPS from $HAYVEN_REPO at $HAYVEN_INSTALLER_REF (default: a release TAG,
     so the fetched script is an immutable, reviewed revision rather than
@@ -69,7 +67,7 @@
     Don't touch hayven (e.g. install it via its own plugin).
 
 .PARAMETER SkipAmt
-    Don't check/guide amt.
+    Skip amt installation.
 
 .PARAMETER SkipPlugins
     Never run `claude plugin ...` (report only). Also
@@ -97,7 +95,7 @@
       SOTHIS_SKIP_PLUGIN_INSTALL=1 same as -SkipPlugins
       HAYVEN_REPO                  override hayven's owner/repo (default Davidb3l/Hayvenhurst-dev)
       HAYVEN_INSTALLER_REF         ref for the fetched hayven installer (default: a release tag)
-      AMETRITE_REPO                shown in the amt hint (default Davidb3l/Ametrite)
+      AMETRITE_REPO                Ametrite release mirror (default Davidb3l/Ametrite)
       CLAUDE_PLUGINS_DIR           override ~\.claude\plugins
       Plus every variable the delegated installers honor (SIRIUS_REPO,
       SIRIUS_RELEASE_TAG, SIRIUS_INSTALL_PREFIX, HAYVEN_INSTALL_PREFIX, ...).
@@ -866,29 +864,48 @@ function Install-Hayven {
     }
 }
 
-# ---- amt (detect only; never auto-build) ------------------------------------
-function Test-Amt {
+# The same release and checksum list as the POSIX installer.
+function Install-Amt {
     if ($SkipAmt) {
         Write-Log 'amt: -SkipAmt set; skipping.'
         return
     }
     if (Test-ToolPresent 'amt') {
         Write-Log ('amt: already installed (' + (Get-ToolWhere 'amt') + ').')
+        $existing = Get-CommandPath 'amt'
+        if (-not $existing) { $existing = Get-BinDirPath 'amt' }
+        $info = Invoke-NativeCapture -FilePath $existing -ArgumentList @('review', '--help')
+        if ($info.ExitCode -ne 0) {
+            Write-Log 'amt: upgrade to 0.5.5 or later for saved views and the review queue.'
+        }
         return
     }
-    Write-Log ''
-    Write-Log 'amt (Ametrite, the board): not installed. It''s a Rust binary, and this'
-    Write-Log 'one-shot deliberately does NOT clone or build it for you. Get it by'
-    Write-Log 'asking Claude Code to "ametrite this repo" (the ametrite skill bootstraps'
-    Write-Log 'the amt CLI), or take the prebuilt Windows asset from the release:'
-    Write-Log ('  https://github.com/' + $AmetriteRepo + '/releases/latest')
-    Write-Log '  asset: amt-x86_64-pc-windows-msvc.zip  (verify amt-x86_64-pc-windows-msvc.zip.sha256,'
-    Write-Log ('         then unzip and put amt.exe in ' + $BinDir + ')')
-    Write-Log '  the release also ships cargo-dist''s amt-installer.ps1 if you prefer it'
-    Write-Log 'or build it yourself:'
-    Write-Log ('  git clone https://github.com/' + $AmetriteRepo + '.git')
-    Write-Log ('  cd ' + (Split-Path -Leaf $AmetriteRepo) + '; cargo build --release')
-    Write-Log ('  Copy-Item .\target\release\amt.exe ' + (Join-Path $BinDir 'amt.exe'))
+    $version = '0.5.5'
+    $asset = 'amt-x86_64-pc-windows-msvc.zip'
+    $checksums = Get-Content -LiteralPath (Join-Path $ScriptDir "amt-$version.sha256")
+    $expected = @($checksums | Where-Object { ($_ -split '\s+')[1] -eq $asset })
+    if ($expected.Count -ne 1) { throw "amt: missing checksum for $asset" }
+    $stage = Join-Path $BinDir ('.amt.' + [Guid]::NewGuid().ToString('N'))
+    [void][IO.Directory]::CreateDirectory($stage)
+    try {
+        $archive = Join-Path $stage $asset
+        Write-Log "amt: installing $version ($asset)"
+        Get-RemoteFile -Uri "https://github.com/$AmetriteRepo/releases/download/v$version/$asset" -OutFile $archive
+        $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+        if ($digest -ne ($expected[0] -split '\s+')[0]) { throw "amt: checksum mismatch for $asset" }
+        # A parent pwsh can expose its incompatible Archive module to Windows PowerShell.
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($archive, $stage)
+        $exe = Join-Path $stage 'amt.exe'
+        $reported = & $exe --version
+        if ($LASTEXITCODE -ne 0 -or $reported -ne "amt $version") { throw 'amt: unexpected binary version' }
+        & $exe review --help | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'amt: review workflow unavailable' }
+        [IO.File]::Move($exe, (Get-BinDirPath 'amt'))
+        Write-Log "amt: installed $version. With Bun, run amt serve and open http://localhost:1776."
+    } finally {
+        Remove-Item -LiteralPath $stage -Recurse -Force
+    }
 }
 
 # ---- catryna (a plugin; verify its bun runtime) -----------------------------
@@ -962,7 +979,7 @@ Write-Log ('install-sothis: installing the Sothis suite CLIs (prefix: ' + $Prefi
 Write-Log ''
 Install-Sirius
 Install-Hayven
-Test-Amt
+Install-Amt
 Test-Catryna
 Test-PingMyBell
 

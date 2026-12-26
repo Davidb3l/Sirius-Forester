@@ -6,6 +6,7 @@ release moves them under its version (see AGENTS.md → "Releases are batched").
 ## Unreleased
 
 ### Changed
+- Fresh legacy suite installs now include Ametrite 0.5.5 with saved views and the review queue. Both installers verify the archive before installation and preserve existing binaries. Use `--skip-amt` or `-SkipAmt` to opt out.
 - The legacy suite installer (`install-sothis.sh` / `.ps1`) fetches Hayvenhurst's installer at v0.0.10 (was v0.0.9). Hayvenhurst's own installer still installs the latest release by default; the ref only pins which version of the installer script runs.
 
 ### Fixed
