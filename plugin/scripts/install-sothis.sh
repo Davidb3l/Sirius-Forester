@@ -542,7 +542,17 @@ install_amt() (
   else fail "amt: need sha256sum or shasum"; fi
   [ "${digest%% *}" = "$expected" ] || fail "amt: checksum mismatch for $asset"
   case "$asset" in
-    *.zip) unzip -q "$stage/$asset" amt.exe -d "$stage" ;;
+    *.zip)
+      if have unzip; then
+        unzip -q "$stage/$asset" amt.exe -d "$stage"
+      elif have powershell.exe && have cygpath; then
+        # Git for Windows can omit unzip. Keep user paths out of PowerShell source.
+        AMT_STAGE="$(cygpath -aw "$stage")" AMT_ARCHIVE="$asset" \
+          powershell.exe -NoProfile -NonInteractive -Command \
+          'Expand-Archive -LiteralPath (Join-Path $env:AMT_STAGE $env:AMT_ARCHIVE) -DestinationPath $env:AMT_STAGE -ErrorAction Stop'
+      else
+        fail "amt: need unzip or Windows PowerShell with cygpath to extract $asset"
+      fi ;;
     *) tar -xJf "$stage/$asset" -C "$stage" --strip-components 1 ;;
   esac
   exe="$stage/amt$EXE"
