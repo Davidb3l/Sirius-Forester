@@ -547,9 +547,9 @@ install_amt() (
         unzip -q "$stage/$asset" amt.exe -d "$stage"
       elif have powershell.exe && have cygpath; then
         # Git for Windows can omit unzip. Keep user paths out of PowerShell source.
-        AMT_STAGE="$(cygpath -aw "$stage")" AMT_ARCHIVE="$asset" \
+        AMT_STAGE="$(cygpath -aw "$stage")" AMT_ARCHIVE="$(cygpath -aw "$stage/$asset")" \
           powershell.exe -NoProfile -NonInteractive -Command \
-          'Expand-Archive -LiteralPath (Join-Path $env:AMT_STAGE $env:AMT_ARCHIVE) -DestinationPath $env:AMT_STAGE -ErrorAction Stop'
+          '$ErrorActionPreference = "Stop"; Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory($env:AMT_ARCHIVE, $env:AMT_STAGE)'
       else
         fail "amt: need unzip or Windows PowerShell with cygpath to extract $asset"
       fi ;;

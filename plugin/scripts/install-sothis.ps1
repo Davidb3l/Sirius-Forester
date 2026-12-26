@@ -893,7 +893,9 @@ function Install-Amt {
         Get-RemoteFile -Uri "https://github.com/$AmetriteRepo/releases/download/v$version/$asset" -OutFile $archive
         $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
         if ($digest -ne ($expected[0] -split '\s+')[0]) { throw "amt: checksum mismatch for $asset" }
-        Expand-Archive -LiteralPath $archive -DestinationPath $stage
+        # A parent pwsh can expose its incompatible Archive module to Windows PowerShell.
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($archive, $stage)
         $exe = Join-Path $stage 'amt.exe'
         $reported = & $exe --version
         if ($LASTEXITCODE -ne 0 -or $reported -ne "amt $version") { throw 'amt: unexpected binary version' }
