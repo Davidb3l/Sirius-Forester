@@ -1,5 +1,5 @@
 ---
-description: Install the whole Sothis suite in one shot — the sirius + hayven CLIs (and a check for amt + catryna/bun), verified by each tool's own installer, running `sirius doctor` and ending with a verification of the Claude Code plugin half. Use for "let's Sothis this up" / installing the full fleet, not just sirius.
+description: Install the whole Sothis suite in one shot — the sirius, hayven and amt CLIs (and a check for catryna/bun), running `sirius doctor` and ending with a verification of the Claude Code plugin half. Use for "let's Sothis this up" / installing the full fleet, not just sirius.
 argument-hint: "[--skip-hayven] [--skip-amt] [--require-signature]"
 allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/install-sothis.sh":*), Bash(powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/install-sothis.ps1":*)
 ---
@@ -18,10 +18,9 @@ Installing them has two halves — this command handles the CLIs, and the script
 finishes the plugin half itself via the non-interactive `claude plugin` CLI
 (v2.1.195+), falling back to printed routes when it can't.
 
-Run the bundled one-shot. It installs every missing suite CLI by delegating to
-each tool's own authoritative installer (sirius verifies a Sigstore signature,
-hayven verifies a sha256), detects `amt` (guiding you to the ametrite skill if
-missing — it never auto-builds), checks `bun` for Catryna, then runs
+Run the bundled one-shot. It delegates to the Sirius and Hayvenhurst installers,
+installs missing `amt` from the Ametrite 0.5.5 archive after checking the
+bundled SHA256, checks `bun` for Catryna and the board, then runs
 `sirius doctor`.
 
 Two one-shots ship side by side — same order, same delegation, same
@@ -86,8 +85,9 @@ After it finishes (either path):
   present. If it printed "plugin half complete", say so.
 - If the script printed a **PATH note**, relay it verbatim so the user can add
   the install dir to their shell rc.
-- If it reported **`amt` missing**, relay the guidance: the fastest path is
-  asking Claude to "ametrite this repo" (the ametrite skill bootstraps `amt`).
+- With Bun, run `amt serve` to use the board at http://localhost:1776. Relay
+  any upgrade notice for an existing installation. Use `amt serve --install`
+  to refresh an existing login service after upgrading.
 - If it warned that **`bun` is missing**, relay it — the Catryna MCP server runs
   on bun.
 - If it noted **pingmybell not installed**, mention it once as optional — the

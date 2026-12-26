@@ -57,8 +57,7 @@ fleet control comes from running the four CLIs.
 > **Forwarding note.** The canonical marketplace is now `Davidb3l/Sothis` (`claude plugin marketplace add Davidb3l/Sothis`, then `claude plugin install <name>@sothis`, or just `sothis install`). The commands below keep working for the compatibility window and satisfy `sirius doctor` / the install checks exactly as the Sothis marketplace does; they will be removed after two Sothis releases.
 
 Installing the suite has two halves. **The plugins** — this marketplace is a
-bundle: one add exposes all three (Ametrite's `amt` is a CLI bootstrapped by its
-own "ametrite this repo" skill, not a plugin):
+bundle: one add exposes all three (the CLI step installs Ametrite):
 
 ```
 claude plugin marketplace add Davidb3l/Sirius-Forester
@@ -72,8 +71,8 @@ alternative: **+** next to the prompt box → Plugins → Add plugin. The
 interactive `/plugin` dialog in a terminal session works too.)
 
 **The CLIs** — run `/sirius:install-suite` (or say "let's Sothis this up"). It
-installs every missing suite binary by delegating to each tool's own installer,
-detects `amt`, checks `bun` for Catryna, runs `sirius doctor`, and ends by
+installs missing binaries including Ametrite 0.5.5, verifies the Ametrite archive
+against the bundled checksum, checks `bun` for Catryna and the board, runs `sirius doctor`, and ends by
 verifying the plugin half above — if the plugin half is still incomplete, its last
 output is a `YOU ARE NOT DONE` block naming exactly what's left. To
 install only the sirius binary, use `/sirius:install-binary`.

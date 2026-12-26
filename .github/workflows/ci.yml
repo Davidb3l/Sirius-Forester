@@ -131,3 +131,44 @@ jobs:
             echo "::endgroup::"
           done
           exit "$fail"
+
+  suite-board:
+    name: Suite board install (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install only the missing board in a temporary prefix
+        shell: bash
+        run: |
+          set -eu
+          prefix="$RUNNER_TEMP/board install"
+          mkdir -p "$prefix/bin"
+          ext=""
+          if [ "$RUNNER_OS" = Windows ]; then ext=.exe; fi
+          touch "$prefix/bin/sirius$ext"
+          chmod +x "$prefix/bin/sirius$ext"
+          install_board() {
+            sh plugin/scripts/install-sothis.sh --prefix "$prefix" --skip-hayven --skip-plugins "$@"
+          }
+          install_board --skip-amt
+          test ! -f "$prefix/bin/amt$ext"
+          install_board
+          "$prefix/bin/amt$ext" review --help | grep request-changes
+          install_board 2>&1 | grep 'amt: already installed'
+      - name: Verify native PowerShell installation
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $prefix = Join-Path $env:RUNNER_TEMP 'native board'
+          New-Item -ItemType Directory -Path "$prefix/bin" -Force | Out-Null
+          New-Item -ItemType File -Path "$prefix/bin/sirius.exe" | Out-Null
+          $installer = './plugin/scripts/install-sothis.ps1'
+          & $installer -Prefix $prefix -SkipHayven -SkipPlugins -SkipAmt
+          if (Test-Path "$prefix/bin/amt.exe") { throw 'SkipAmt ignored' }
+          & $installer -Prefix $prefix -SkipHayven -SkipPlugins
+          $help = (& "$prefix/bin/amt.exe" review --help) -join ' '
+          if ($LASTEXITCODE -ne 0 -or $help -notmatch 'request-changes') { throw 'Review command missing' }

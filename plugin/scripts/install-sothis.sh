@@ -18,14 +18,12 @@
 #
 #   sirius   — signed prebuilt binary  → this repo's install-sirius.sh (delegated)
 #   hayven   — prebuilt binary         → Hayvenhurst's install-hayven.sh (delegated)
-#   amt      — Rust binary (cargo)     → detected; guided if missing (never auto-built)
+#   amt      — Rust binary (cargo)     → prebuilt release verified against pinned SHA256
 #   catryna  — bun-based MCP plugin    → bun checked; the plugin comes from the
 #                                        marketplace bundle (auto-installed below)
 #
-# DELEGATION, not duplication: each binary is fetched and verified by that
-# tool's OWN authoritative installer (sirius verifies a Sigstore signature;
-# hayven verifies a sha256). This script never re-implements a download or a
-# signature check — it orchestrates. The one supply-chain note: when the
+# Sirius and Hayvenhurst use their own installers. Ametrite is installed
+# from a release archive matching the SHA256 in this plugin. When the
 # Hayvenhurst plugin isn't already on disk, this fetches its install-hayven.sh
 # over HTTPS from $HAYVEN_REPO at $HAYVEN_INSTALLER_REF (default: a release
 # TAG, so the fetched script is an immutable, reviewed revision rather than
@@ -50,7 +48,7 @@
 #   install-sothis.sh --prefix DIR      # install binaries into DIR/bin (forwarded)
 #   install-sothis.sh --require-signature  # forwarded to sirius; abort if unverifiable
 #   install-sothis.sh --skip-hayven     # don't touch hayven (e.g. install it via its plugin)
-#   install-sothis.sh --skip-amt        # don't check/guide amt
+#   install-sothis.sh --skip-amt        # skip amt installation
 #   install-sothis.sh --skip-plugins    # never run `claude plugin ...` (report only)
 #   install-sothis.sh --help
 #
@@ -59,7 +57,7 @@
 #   SOTHIS_SKIP_PLUGIN_INSTALL=1   same as --skip-plugins
 #   HAYVEN_REPO             override hayven's owner/repo (default Davidb3l/Hayvenhurst-dev)
 #   HAYVEN_INSTALLER_REF    ref for the fetched install-hayven.sh (default: a release tag)
-#   AMETRITE_REPO           shown in the amt hint (default Davidb3l/Ametrite)
+#   AMETRITE_REPO           Ametrite release mirror (default Davidb3l/Ametrite)
 #   Plus every variable the delegated installers honor (SIRIUS_REPO,
 #   SIRIUS_RELEASE_TAG, SIRIUS_INSTALL_PREFIX, HAYVEN_INSTALL_PREFIX, …).
 #   --prefix / SOTHIS_INSTALL_PREFIX override the per-tool *_INSTALL_PREFIX;
@@ -119,7 +117,11 @@ esac
 
 log()  { printf '%s\n' "$*" >&2; }
 fail() { log "install-sothis: error: $*"; exit 1; }
-have() { command -v "$1" >/dev/null 2>&1; }
+have() {
+  # macOS ships an unrelated /usr/sbin/amt. It is not the Ametrite CLI.
+  command -v "$1" >/dev/null 2>&1 || return 1
+  [ "$1" != amt ] || [ "$(command -v amt)" != /usr/sbin/amt ]
+}
 
 fetch() { # fetch <url> <dest>
   url="$1"; dest="$2"
@@ -500,41 +502,58 @@ install_hayven() {
   [ "$hayven_rc" = "0" ] || hayven_failed "install-hayven.sh failed (exit $hayven_rc)"
 }
 
-# ---- amt (detect only; never auto-build) -----------------------------------
-check_amt() {
+# The suite plugin pins the release and the digest of each supported archive.
+# Extract in the target directory so the final rename stays on one filesystem.
+install_amt() (
   if [ "$SKIP_AMT" = "1" ]; then
     log "amt: --skip-amt set; skipping."
     return 0
   fi
   if tool_present amt; then
     log "amt: already installed ($(tool_where amt))."
+    existing="$BIN_DIR/amt$EXE"
+    if have amt; then existing="$(command -v amt)"; fi
+    if ! "$existing" review --help >/dev/null 2>&1; then
+      log "amt: upgrade to 0.5.5 or later for saved views and the review queue."
+    fi
     return 0
   fi
-  log ""
-  log "amt (Ametrite, the board): not installed. It's a Rust binary, and this"
-  log "one-shot deliberately does NOT clone or build it for you. Any of:"
-  log ""
-  log "  a) ask Claude Code to \"ametrite this repo\" — the ametrite skill"
-  log "     bootstraps the amt CLI for you."
-  if [ "$IS_WINDOWS" = "1" ]; then
-    log ""
-    log "  b) download the prebuilt Windows binary (Ametrite v0.2.0+):"
-    log "       https://github.com/$AMETRITE_REPO/releases"
-    log "     grab amt-x86_64-pc-windows-msvc.zip (its .sha256 is published"
-    log "     beside it — check it), unzip, and put amt.exe in $BIN_DIR"
-    log ""
-    log "  c) build it yourself:"
-  else
-    log ""
-    log "  b) prebuilt binaries are published on the releases page — including"
-    log "     amt-x86_64-pc-windows-msvc.zip for Windows (Ametrite v0.2.0+):"
-    log "       https://github.com/$AMETRITE_REPO/releases"
-    log ""
-    log "  c) build it yourself:"
-  fi
-  log "       git clone https://github.com/$AMETRITE_REPO.git && cd $(basename "$AMETRITE_REPO") && cargo build --release"
-  log "       ln -sf \"\$PWD/target/release/amt\" \"$BIN_DIR/amt\""
-}
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64|Darwin-aarch64) asset=amt-aarch64-apple-darwin.tar.xz ;;
+    Darwin-x86_64) asset=amt-x86_64-apple-darwin.tar.xz ;;
+    Linux-arm64|Linux-aarch64) asset=amt-aarch64-unknown-linux-gnu.tar.xz ;;
+    Linux-x86_64) asset=amt-x86_64-unknown-linux-gnu.tar.xz ;;
+    MINGW*|MSYS*|CYGWIN*) asset=amt-x86_64-pc-windows-msvc.zip ;;
+    *) fail "amt: unsupported platform. Install from source or pass --skip-amt." ;;
+  esac
+  version=0.5.5
+  expected="$(awk -v asset="$asset" '$2 == asset {print $1}' "$SCRIPT_DIR/amt-$version.sha256")"
+  [ "${#expected}" = 64 ] || fail "amt: missing checksum for $asset"
+  mkdir -p "$BIN_DIR"
+  stage="$(mktemp -d "$BIN_DIR/.amt.XXXXXXXX")" || fail "amt: cannot stage download"
+  trap 'rm -rf "$stage"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  log "amt: installing $version ($asset)"
+  fetch "https://github.com/$AMETRITE_REPO/releases/download/v$version/$asset" "$stage/$asset" ||
+    fail "amt: download failed. Check your connection or pass --skip-amt."
+  if have sha256sum; then digest="$(sha256sum < "$stage/$asset")"
+  elif have shasum; then digest="$(shasum -a 256 < "$stage/$asset")"
+  else fail "amt: need sha256sum or shasum"; fi
+  [ "${digest%% *}" = "$expected" ] || fail "amt: checksum mismatch for $asset"
+  case "$asset" in
+    *.zip) unzip -q "$stage/$asset" amt.exe -d "$stage" ;;
+    *) tar -xJf "$stage/$asset" -C "$stage" --strip-components 1 ;;
+  esac
+  exe="$stage/amt$EXE"
+  chmod +x "$exe"
+  [ "$("$exe" --version)" = "amt $version" ] || fail "amt: unexpected binary version"
+  "$exe" review --help >/dev/null || fail "amt: review workflow unavailable"
+  target="$BIN_DIR/amt$EXE"
+  if [ -e "$target" ] || [ -L "$target" ]; then fail "amt: refusing to replace $target"; fi
+  mv "$exe" "$target"
+  log "amt: installed $version. With Bun, run \"$target\" serve and open http://localhost:1776."
+)
 
 # ---- catryna (a plugin; verify its bun runtime) ----------------------------
 check_catryna() {
@@ -573,7 +592,7 @@ log "install-sothis: installing the Sothis suite CLIs (prefix: $PREFIX)"
 log ""
 install_sirius
 install_hayven
-check_amt
+install_amt
 check_catryna
 check_pingmybell
 

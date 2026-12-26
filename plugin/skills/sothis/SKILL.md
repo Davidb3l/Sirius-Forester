@@ -68,7 +68,7 @@ the `sothis` marketplace, install `<name>@sothis` instead.
 A plugin already installed from its own standalone marketplace
 (`hayvenhurst@hayvenhurst`, `catryna@catryna-wikinelli`) counts — check with
 `claude plugin list` and skip what's present. (Ametrite has no plugin here —
-its `amt` CLI comes from the ametrite skill and Half 2, not from a plugin.)
+its `amt` CLI comes from Half 2, not from a plugin.)
 
 **If a `plugin install` fails with an SSH error, you can self-repair — don't
 report a dead end.** Symptoms: `No ED25519 host key is known for github.com`, or
@@ -103,10 +103,9 @@ session may need a restart to see newly installed plugins.
 
 ## Half 2 — the CLIs (one shot)
 
-Run the bundled one-shot installer. It's idempotent (anything already installed
-is left alone) and delegates each binary to that tool's own authoritative,
-security-reviewed installer — it never re-implements a download or a signature
-check.
+Run the bundled one-shot installer. It preserves existing binaries, delegates
+Sirius and Hayvenhurst to their installers, and checks the Ametrite download
+against the digest shipped with this plugin.
 
 It ships in two equivalent forms — same order, same delegation, same
 verification. **Pick by shell, not by OS branding:** if `sh` / `bash` resolves
@@ -154,9 +153,9 @@ What it does, in order (identical on both paths):
    checked against its `.sha256`) and carry on. Relay it — sirius runs without
    hayven, with reduced function, until it's installed. Elsewhere a hayven
    failure still aborts.
-3. **amt** — detected only. If missing, the script prints how to get it; the
-   fastest path is asking Claude to **"ametrite this repo"** (the ametrite skill
-   bootstraps `amt`). It deliberately does not clone or `cargo build` for you.
+3. **amt** — installs the Ametrite 0.5.5 archive after checking its pinned
+   SHA256. Existing installations are preserved. Relay any upgrade hint.
+   With Bun, `amt serve` starts the board at http://localhost:1776.
 4. **catryna** — checks that its plugin is installed and that `bun` (its MCP
    runtime) is present; warns if either is missing.
 5. Runs **`sirius doctor`** — the suite's ground-truth health check.
@@ -167,7 +166,7 @@ What it does, in order (identical on both paths):
    a `YOU ARE NOT DONE` block listing the remaining routes (shell commands,
    the desktop app's plugin browser, or `/plugin`).
 
-Relay anything the script surfaces: a PATH note, a missing-`amt` hint, a missing
+Relay anything the script surfaces: a PATH note, an `amt` upgrade hint, a missing
 `bun` warning. **If it printed a `YOU ARE NOT DONE` block, relay that block
 prominently and do NOT summarize the install as complete** — run the block's
 listed `claude plugin` commands yourself (or point the human at the desktop

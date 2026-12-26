@@ -86,13 +86,19 @@ installed yet:
 - **Terminal session:** the interactive `/plugin` dialog, same two steps.
 
 **Everything else — one sentence:** say **"let's Sothis this up"** (or run
-`/sirius:install-suite`). It installs every missing suite CLI via each tool's
-own installer, detects `amt`, checks `bun` for Catryna, runs `sirius doctor`,
+`/sirius:install-suite`). It installs missing suite CLIs, including the verified Ametrite 0.5.5 archive,
+checks `bun` for Catryna and the board, runs `sirius doctor`,
 **auto-installs any missing plugins** via the non-interactive `claude plugin`
 CLI, and verifies the result — a half-done install says `YOU ARE NOT DONE`
 loudly instead of looking finished. `sirius doctor` reports the plugin half as
 an advisory check with exact fix commands, and plugins are per-machine, so one
 install covers the app, the terminal, and every repo.
+
+The Ametrite download includes saved views and the human review queue.
+Run `amt init` in a new project, then `amt serve` with Bun installed and
+open http://localhost:1776. The legacy installer preserves existing binaries.
+Upgrade older copies of `amt` to 0.5.5 or later and run `amt serve --install`
+to refresh an existing login service.
 
 **Team repos:** commit this to the repo's `.claude/settings.json` and everyone
 who opens the folder gets a trust prompt that installs the suite plugins for
